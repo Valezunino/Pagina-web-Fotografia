@@ -60,8 +60,8 @@ export default async function Home() {
             </p>
             <h1 className="sr-only">Galería Fotográfica</h1>
             <img
-              src="/brand/logo-fotografia.png"
-              alt="Logotipo de Fotografía"
+              src="/brand/logo-fotografia.png?v=20261201"
+              alt="Logo Fotografía Deportiva"
               className="h-auto w-full max-w-[720px] object-contain object-left"
             />
           </div>

@@ -57,7 +57,7 @@ type AdminAlbum = {
   sortOrder: number;
 };
 
-const DEFAULT_WATERMARK_IMAGE = "/brand/marca-de-agua.png";
+const DEFAULT_WATERMARK_IMAGE = "/brand/marca-de-agua.png?v=20261201";
 
 async function loadWatermarkLogo(customLogo: File | null): Promise<File> {
   if (customLogo) {
@@ -318,8 +318,8 @@ export function AdminDashboard({
     }
   }
 
-  async function refreshWatermarks() {
-    if (!selectedPhotos.length || watermarking) return;
+  async function refreshWatermarks(targetPhotos: AdminPhoto[]) {
+    if (!targetPhotos.length || watermarking) return;
     setWatermarking(true);
     setWatermarkMessage("");
     try {
@@ -332,8 +332,8 @@ export function AdminDashboard({
         while (!firstError) {
           const index = nextPhotoIndex;
           nextPhotoIndex += 1;
-          if (index >= selectedPhotos.length) return;
-          const photo = selectedPhotos[index];
+          if (index >= targetPhotos.length) return;
+          const photo = targetPhotos[index];
 
           try {
             const originalResponse = await fetch(`/api/admin/photos/${photo.id}/original`, { cache: "no-store" });
@@ -361,18 +361,18 @@ export function AdminDashboard({
               throw new Error(await apiError(replacementResponse, `No pudimos actualizar ${photo.title}.`));
             }
             completedPhotos += 1;
-            setWatermarkMessage(`Actualizando ${completedPhotos} de ${selectedPhotos.length}…`);
+            setWatermarkMessage(`Actualizando ${completedPhotos} de ${targetPhotos.length}…`);
           } catch (reason) {
             firstError = reason instanceof Error ? reason : new Error(`No pudimos actualizar ${photo.title}.`);
           }
         }
       }
 
-      const simultaneousPhotos = Math.min(6, selectedPhotos.length);
+      const simultaneousPhotos = Math.min(6, targetPhotos.length);
       await Promise.all(Array.from({ length: simultaneousPhotos }, () => processNextPhoto()));
       if (firstError) throw firstError;
       await loadPhotos();
-      setWatermarkMessage(`Marca de agua actualizada en ${selectedPhotos.length} ${selectedPhotos.length === 1 ? "foto" : "fotos"}.`);
+      setWatermarkMessage(`Marca de agua actualizada en ${targetPhotos.length} ${targetPhotos.length === 1 ? "foto" : "fotos"}.`);
     } catch (reason) {
       setWatermarkMessage(reason instanceof Error ? reason.message : "No pudimos actualizar las marcas de agua.");
     } finally {
@@ -510,7 +510,7 @@ export function AdminDashboard({
                 <p className="text-[10px] font-semibold uppercase tracking-[0.28em] text-[#c6a56d]">Herramienta de marca de agua</p>
                 <h2 className="mt-3 font-serif text-3xl">Actualizar fotos ya publicadas</h2>
                 <p className="mt-2 text-sm leading-6 text-white/55">
-                  Elegí una carpeta y aplicá una sola marca central, amplia y profesional. Las fotos originales y las compras no se modifican.
+                  Elegí una carpeta o todas las fotos y aplicá el logo como marca de agua central. Las fotos originales y las compras no se modifican.
                 </p>
                 <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-center">
                   <img src={DEFAULT_WATERMARK_IMAGE} alt="Logo Fotografía Deportiva para marca de agua" className="h-24 w-32 shrink-0 object-contain" />
@@ -568,12 +568,34 @@ export function AdminDashboard({
                       </AlertDialogHeader>
                       <AlertDialogFooter>
                         <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                        <AlertDialogAction onClick={refreshWatermarks}>Sí, actualizar marcas</AlertDialogAction>
+                        <AlertDialogAction onClick={() => refreshWatermarks(selectedPhotos)}>Sí, actualizar marcas</AlertDialogAction>
                       </AlertDialogFooter>
                     </AlertDialogContent>
                   </AlertDialog>
                 </div>
               </div>
+            </div>
+            <div className="mt-6 border-t border-white/10 pt-5">
+              <p className="mb-3 text-xs leading-5 text-white/50">¿Querés cambiar la marca de agua en toda la galería de una sola vez? También podés actualizar todas las carpetas juntas.</p>
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button type="button" variant="outline" disabled={!photos.length || watermarking || uploading} className="border-[#c6a56d]/50 text-[#e2c897] hover:bg-[#c6a56d]/10">
+                    {watermarking ? <><LoaderCircle className="animate-spin" /> Actualizando...</> : <><ImagePlus /> Aplicar este logo a todas las fotos ({photos.length})</>}
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent className="border-white/10 bg-[#111] text-white">
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>¿Actualizar las {photos.length} fotografías de todas las carpetas?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      Se reemplazarán solo las vistas previas protegidas usando {watermarkLogo ? `el archivo ${watermarkLogo.name}` : "el logo de Fotografía Deportiva"}. Las fotos originales, los pedidos y las descargas pagadas permanecerán intactos. Mantené esta pestaña abierta hasta que termine.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                    <AlertDialogAction onClick={() => refreshWatermarks(photos)}>Sí, actualizar todas</AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
             </div>
             {!selectedPhotos.length ? <p className="mt-4 text-xs text-white/40">La carpeta seleccionada todavía no tiene fotos para actualizar.</p> : null}
           </section>

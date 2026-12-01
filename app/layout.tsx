@@ -8,8 +8,8 @@ export const metadata: Metadata = {
   title: "Galería Fotográfica | Fotos de eventos",
   description: "Galería de fotografía profesional. Elegí fotos de tus eventos, comprá de forma segura y descargá tus imágenes originales en alta calidad.",
   icons: {
-    icon: "/favicon.svg",
-    shortcut: "/favicon.svg",
+    icon: "/favicon.png?v=20261201",
+    shortcut: "/favicon.png?v=20261201",
   },
 };
 
