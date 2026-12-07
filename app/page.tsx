@@ -1,7 +1,7 @@
-import Link from "next/link";
 import Image from "next/image";
-import { ArrowDown, ArrowUpRight, FolderOpen, Images, LockKeyhole } from "lucide-react";
+import { ArrowDown, FolderOpen, Images, LockKeyhole } from "lucide-react";
 import { BrandHomeLink } from "@/components/brand-home-link";
+import { EventCollections } from "@/components/event-collections";
 import { getPublishedAlbums } from "@/lib/album-data";
 import { getSiteSettings } from "@/lib/site-settings";
 
@@ -131,28 +131,7 @@ export default async function Home() {
           </div>
 
           {publishedAlbums.length ? (
-            <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-              {publishedAlbums.map((album, index) => (
-                <Link key={album.id} href={`/colecciones/${album.slug}`} className="group overflow-hidden border border-white/10 bg-[#111] transition hover:border-[#c6a56d]/45">
-                  <div className="protected-photo relative aspect-[16/10] overflow-hidden bg-[#161616]">
-                    <img src={album.coverImage} alt={`Portada de ${album.title}`} loading={index === 0 ? "eager" : "lazy"} className="h-full w-full object-contain transition duration-700 group-hover:scale-[1.035] group-hover:brightness-75" />
-                    <div className="absolute inset-0 z-10 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
-                    <span className="absolute bottom-4 left-4 z-20 flex items-center gap-2 rounded-full border border-white/15 bg-black/55 px-3 py-1.5 text-[10px] uppercase tracking-[0.18em] text-white/80 backdrop-blur-md">
-                      <FolderOpen className="size-3.5 text-[#c6a56d]" /> {album.photoCount} {album.photoCount === 1 ? "foto" : "fotos"}
-                    </span>
-                  </div>
-                  <div className="flex items-start justify-between gap-5 p-5 sm:p-6">
-                    <div>
-                      <h3 className="font-serif text-2xl leading-tight sm:text-3xl">{album.title}</h3>
-                      {album.description ? <p className="mt-2 line-clamp-2 text-sm leading-6 text-white/45">{album.description}</p> : null}
-                    </div>
-                    <span className="mt-1 grid size-10 shrink-0 place-items-center rounded-full border border-white/15 text-[#c6a56d] transition group-hover:border-[#c6a56d] group-hover:bg-[#c6a56d] group-hover:text-black">
-                      <ArrowUpRight className="size-4" />
-                    </span>
-                  </div>
-                </Link>
-              ))}
-            </div>
+            <EventCollections albums={publishedAlbums} />
           ) : (
             <div className="grid min-h-72 place-items-center border border-dashed border-white/15 bg-white/[0.015] p-8 text-center">
               <div>
