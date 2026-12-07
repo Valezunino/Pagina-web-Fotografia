@@ -72,9 +72,10 @@ export async function getAlbumConfigs(albumIds: string[]): Promise<Map<string, P
 }
 
 export function adminAlbumData<T extends { id: string; slug: string }>(album: T, config?: PrivateAlbumConfig | null) {
+  const accessMode: AlbumAccessMode = config?.mode ?? "public";
   return {
     ...album,
-    accessMode: config?.mode ?? "public",
+    accessMode,
     sharePath: config?.mode === "link"
       ? `/acceso/${encodeURIComponent(album.slug)}/${encodeURIComponent(config.token!)}`
       : config?.mode === "password" ? `/colecciones/${encodeURIComponent(album.slug)}` : null,
