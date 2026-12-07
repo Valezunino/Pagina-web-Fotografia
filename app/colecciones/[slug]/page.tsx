@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Images, LockKeyhole } from "lucide-react";
 import { AddToCartButton } from "@/components/add-to-cart-button";
+import { PrivateAlbumUnlock } from "@/components/private-album-unlock";
+import { getAlbumAccessStatus } from "@/lib/album-data";
 import { BrandHomeLink } from "@/components/brand-home-link";
 import { getPublishedAlbum } from "@/lib/album-data";
 
@@ -16,14 +18,44 @@ const currency = new Intl.NumberFormat("es-AR", {
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const result = await getPublishedAlbum(slug);
-  return result
-    ? { title: `${result.album.title} | Galería Fotográfica`, description: result.album.description || `${result.album.photoCount} fotografías del evento.` }
-    : { title: "Colección | Galería Fotográfica" };
+  const status = await getAlbumAccessStatus(slug).catch(() => null);
+  if (!status) return { title: "Colección | Galería Fotográfica", robots: { index: false, follow: false } };
+  if (status.mode !== "public") return {
+    title: "Álbum privado | Galería Fotográfica",
+    description: "Acceso privado a fotografías de eventos.",
+    robots: { index: false, follow: false },
+    referrer: "no-referrer",
+  };
+  return {
+    title: `${status.album.title} | Galería Fotográfica`,
+    description: status.album.description || "Fotografías del evento.",
+  };
 }
 
 export default async function CollectionPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
+  const access = await getAlbumAccessStatus(slug).catch(() => null);
+  if (!access) notFound();
+  if (!access.allowed) {
+    return (
+      <main className="min-h-screen bg-[#0b0b0b] px-5 pb-20 pt-8 text-[#f2eee7] sm:px-8">
+        <header className="mx-auto flex max-w-5xl items-center justify-between border-b border-white/10 pb-7">
+          <BrandHomeLink label="Volver a la galería" />
+          <Link href="/" className="text-xs text-white/55 transition hover:text-white">Volver al inicio</Link>
+        </header>
+        <section className="mx-auto mt-20 max-w-xl border border-[#c6a56d]/25 bg-[#111] px-6 py-14 text-center sm:mt-28 sm:px-12">
+          <p className="text-[10px] font-bold uppercase tracking-[0.32em] text-[#c6a56d]">Acceso exclusivo</p>
+          <h1 className="mt-5 font-serif text-4xl sm:text-5xl">Álbum privado</h1>
+          <p className="mx-auto mt-5 max-w-sm text-sm leading-7 text-white/55">
+            Este evento no aparece en la galería pública y sus fotos están protegidas.
+          </p>
+          {access.mode === "password"
+            ? <PrivateAlbumUnlock slug={slug} />
+            : <p className="mx-auto mt-7 max-w-sm text-sm leading-7 text-white/65">Pedile al fotógrafo el enlace privado de acceso.</p>}
+        </section>
+      </main>
+    );
+  }
   const result = await getPublishedAlbum(slug);
   if (!result) notFound();
   const { album, photos } = result;

@@ -8,6 +8,7 @@ import { getDb } from "@/db";
 import { albums, photos } from "@/db/schema";
 import { getAdminEmail } from "@/lib/admin-password";
 import { getSiteSettings } from "@/lib/site-settings";
+import { adminAlbumData, getAlbumConfigs } from "@/lib/private-albums";
 
 export const dynamic = "force-dynamic";
 
@@ -16,9 +17,11 @@ export default async function AdminPage() {
   const initialPhotos = authenticated
     ? await getDb().select().from(photos).orderBy(asc(photos.sortOrder), desc(photos.createdAt)).catch(() => [])
     : [];
-  const initialAlbums = authenticated
+  const albumRows = authenticated
     ? await getDb().select().from(albums).orderBy(asc(albums.sortOrder), desc(albums.createdAt)).catch(() => [])
     : [];
+  const albumConfigs = authenticated ? await getAlbumConfigs(albumRows.map((album) => album.id)) : new Map();
+  const initialAlbums = albumRows.map((album) => adminAlbumData(album, albumConfigs.get(album.id)));
   const initialSettings = await getSiteSettings();
   const initialAdminEmail = authenticated ? await getAdminEmail() ?? "" : "";
   const configured = await adminConfigured();

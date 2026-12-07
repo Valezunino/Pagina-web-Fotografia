@@ -6,6 +6,9 @@ import {
   ArrowDown,
   ArrowUp,
   CheckCircle2,
+  Copy,
+  Link2,
+  ShieldCheck,
   Eye,
   EyeOff,
   FolderOpen,
@@ -36,6 +39,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import type { EditableSiteSettings } from "@/lib/site-settings";
+import type { AlbumAccessMode } from "@/lib/private-albums";
 
 type AdminPhoto = {
   id: string;
@@ -55,6 +59,8 @@ type AdminAlbum = {
   description: string;
   published: boolean;
   sortOrder: number;
+  accessMode: AlbumAccessMode;
+  sharePath: string | null;
 };
 
 const DEFAULT_WATERMARK_IMAGE = "/brand/marca-de-agua.png?v=20261201";
@@ -172,6 +178,8 @@ export function AdminDashboard({
   const [emailMessage, setEmailMessage] = useState("");
   const [passwordMessage, setPasswordMessage] = useState("");
   const [albumMessage, setAlbumMessage] = useState("");
+  const [newAlbumAccessMode, setNewAlbumAccessMode] = useState<AlbumAccessMode>("public");
+  const [createdSharePath, setCreatedSharePath] = useState<string | null>(null);
   const selectedAlbum = albums.find((album) => album.id === selectedAlbumId);
   const selectedPhotos = photos.filter((photo) => selectedAlbumId === "unassigned" ? !photo.albumId : photo.albumId === selectedAlbumId);
   const visiblePhotos = selectedPhotos.filter((photo) => photo.published).length;
@@ -188,11 +196,17 @@ export function AdminDashboard({
   async function createAlbum(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setAlbumMessage("");
+    setCreatedSharePath(null);
     const form = new FormData(event.currentTarget);
     const response = await fetch("/api/admin/albums", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: form.get("albumTitle"), description: form.get("albumDescription") }),
+      body: JSON.stringify({
+        title: form.get("albumTitle"),
+        description: form.get("albumDescription"),
+        accessMode: newAlbumAccessMode,
+        password: newAlbumAccessMode === "password" ? form.get("albumPassword") : undefined,
+      }),
     });
     const data = (await response.json()) as { album?: AdminAlbum; error?: string };
     if (!response.ok || !data.album) {
@@ -201,11 +215,18 @@ export function AdminDashboard({
     }
     setAlbums((current) => [data.album!, ...current]);
     setSelectedAlbumId(data.album.id);
-    setAlbumMessage("Carpeta creada. Ya podés subir las fotos del evento.");
+    setAlbumMessage(newAlbumAccessMode === "public"
+      ? "Carpeta pública creada. Ya podés subir las fotos del evento."
+      : "Carpeta privada creada. Compartí el enlace solo con las personas invitadas.");
+    setCreatedSharePath(data.album.sharePath);
+    setNewAlbumAccessMode("public");
     event.currentTarget.reset();
   }
 
-  async function updateAlbum(id: string, changes: { title?: string; description?: string; published?: boolean }) {
+  async function updateAlbum(id: string, changes: {
+    title?: string; description?: string; published?: boolean;
+    accessMode?: AlbumAccessMode; password?: string; rotateLink?: boolean;
+  }) {
     const response = await fetch(`/api/admin/albums/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -214,6 +235,16 @@ export function AdminDashboard({
     const data = (await response.json()) as { album?: AdminAlbum; error?: string };
     if (!response.ok || !data.album) throw new Error(data.error ?? "No pudimos guardar la carpeta.");
     setAlbums((current) => current.map((album) => album.id === id ? data.album! : album));
+  }
+
+  async function copyPrivateLink(path: string) {
+    const url = new URL(path, window.location.origin).toString();
+    try {
+      await navigator.clipboard.writeText(url);
+      setAlbumMessage("Enlace privado copiado. Enviáselo solo a quienes deban acceder.");
+    } catch {
+      setAlbumMessage(`Copiá este enlace y compartilo: ${url}`);
+    }
   }
 
   async function deleteAlbum(id: string) {
@@ -605,7 +636,7 @@ export function AdminDashboard({
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-[0.28em] text-[#c6a56d]">Paso 1</p>
                 <h2 className="mt-3 font-serif text-3xl">Crear carpeta de evento</h2>
-                <p className="mt-2 text-sm leading-6 text-white/45">Cada carpeta aparece como una sola portada en la página principal. Las fotos se ven recién cuando el cliente entra.</p>
+                <p className="mt-2 text-sm leading-6 text-white/45">Las carpetas públicas aparecen en el inicio deportivo. Las privadas quedan ocultas y solo se abren con el enlace o la contraseña indicada.</p>
                 <form onSubmit={createAlbum} className="mt-6 space-y-4">
                   <div className="space-y-2">
                     <Label htmlFor="albumTitle" className="text-xs text-white/70">Nombre que verá el cliente</Label>
@@ -615,7 +646,34 @@ export function AdminDashboard({
                     <Label htmlFor="albumDescription" className="text-xs text-white/70">Descripción (opcional)</Label>
                     <Input id="albumDescription" name="albumDescription" maxLength={500} placeholder="Fecha, categoría o lugar del encuentro" className="h-11 border-white/15 bg-white/5" />
                   </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="newAlbumAccess" className="text-xs text-white/70">Quién puede ver las fotos</Label>
+                    <NativeSelect id="newAlbumAccess" name="accessMode" value={newAlbumAccessMode}
+                      onChange={(event) => setNewAlbumAccessMode(event.target.value as AlbumAccessMode)}
+                      className="h-11 border-white/15 bg-[#191919]">
+                      <NativeSelectOption value="public">Pública · aparece en la página deportiva</NativeSelectOption>
+                      <NativeSelectOption value="link">Privada · solo con enlace secreto</NativeSelectOption>
+                      <NativeSelectOption value="password">Privada · con contraseña</NativeSelectOption>
+                    </NativeSelect>
+                  </div>
+                  {newAlbumAccessMode === "password" ? (
+                    <div className="space-y-2">
+                      <Label htmlFor="newAlbumPassword" className="text-xs text-white/70">Contraseña para los invitados</Label>
+                      <Input id="newAlbumPassword" name="albumPassword" type="text" minLength={8} maxLength={128} required
+                        placeholder="Al menos 8 caracteres" className="h-11 border-white/15 bg-white/5" autoComplete="off" />
+                    </div>
+                  ) : null}
+                  {newAlbumAccessMode !== "public" ? <p className="text-xs leading-5 text-[#d5bb90]/80">
+                    <ShieldCheck className="mr-1 inline size-4" /> Esta carpeta no se mostrará entre los eventos públicos.
+                  </p> : null}
                   {albumMessage ? <p className="text-xs leading-5 text-[#d5bb90]">{albumMessage}</p> : null}
+                  {createdSharePath ? (
+                    <div className="space-y-2 border border-[#c6a56d]/25 p-3 text-xs">
+                      <p className="font-semibold text-[#e2c897]">Enlace para compartir:</p>
+                      <p className="break-all text-white/70">{createdSharePath}</p>
+                      <Button type="button" size="sm" variant="outline" onClick={() => copyPrivateLink(createdSharePath)}><Copy /> Copiar enlace</Button>
+                    </div>
+                  ) : null}
                   <Button type="submit" className="h-11 bg-[#c6a56d] text-black hover:bg-[#d5bb90]"><FolderPlus /> Crear carpeta</Button>
                 </form>
               </div>
@@ -624,7 +682,7 @@ export function AdminDashboard({
                 <div className="flex items-end justify-between gap-4">
                   <div>
                     <p className="text-[10px] uppercase tracking-[0.25em] text-[#c6a56d]">{albums.length} {albums.length === 1 ? "carpeta" : "carpetas"}</p>
-                    <h3 className="mt-2 font-serif text-2xl">Eventos publicados</h3>
+                    <h3 className="mt-2 font-serif text-2xl">Todas las carpetas</h3>
                   </div>
                   {photos.some((photo) => !photo.albumId) ? (
                     <Button type="button" size="sm" variant={selectedAlbumId === "unassigned" ? "default" : "outline"} onClick={() => setSelectedAlbumId("unassigned")}>Sin carpeta</Button>
@@ -806,15 +864,7 @@ function SettingField({
 }
 
 function AlbumEditor({
-  album,
-  count,
-  selected,
-  first,
-  last,
-  onSelect,
-  onMove,
-  onUpdate,
-  onDelete,
+  album, count, selected, first, last, onSelect, onMove, onUpdate, onDelete,
 }: {
   album: AdminAlbum;
   count: number;
@@ -823,11 +873,16 @@ function AlbumEditor({
   last: boolean;
   onSelect: () => void;
   onMove: (direction: -1 | 1) => void;
-  onUpdate: (changes: { title?: string; description?: string; published?: boolean }) => Promise<void>;
+  onUpdate: (changes: {
+    title?: string; description?: string; published?: boolean;
+    accessMode?: AlbumAccessMode; password?: string; rotateLink?: boolean;
+  }) => Promise<void>;
   onDelete: () => Promise<void>;
 }) {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
+  const [mode, setMode] = useState<AlbumAccessMode>(album.accessMode);
+  const [password, setPassword] = useState("");
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -835,8 +890,14 @@ function AlbumEditor({
     setMessage("");
     const form = new FormData(event.currentTarget);
     try {
-      await onUpdate({ title: String(form.get("title") || ""), description: String(form.get("description") || "") });
-      setMessage("Carpeta guardada");
+      await onUpdate({
+        title: String(form.get("title") || ""),
+        description: String(form.get("description") || ""),
+        accessMode: mode,
+        ...(password ? { password } : {}),
+      });
+      setPassword("");
+      setMessage("Carpeta guardada y acceso actualizado.");
     } catch (reason) {
       setMessage(reason instanceof Error ? reason.message : "No pudimos guardarla.");
     } finally {
@@ -849,10 +910,35 @@ function AlbumEditor({
     setMessage("");
     try {
       await onUpdate({ published: !album.published });
+      setMessage(album.published ? "Carpeta desactivada." : "Carpeta activada.");
     } catch (reason) {
       setMessage(reason instanceof Error ? reason.message : "No pudimos cambiar la publicación.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function rotateLink() {
+    setSaving(true);
+    setMessage("");
+    try {
+      await onUpdate({ rotateLink: true });
+      setMessage("Enlace renovado. El enlace anterior ya no funciona.");
+    } catch (reason) {
+      setMessage(reason instanceof Error ? reason.message : "No pudimos renovar el enlace.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function copyLink() {
+    if (!album.sharePath) return;
+    const url = new URL(album.sharePath, window.location.origin).toString();
+    try {
+      await navigator.clipboard.writeText(url);
+      setMessage("Enlace copiado. Compartilo solo con las personas invitadas.");
+    } catch {
+      setMessage(`Copiá este enlace: ${url}`);
     }
   }
 
@@ -870,18 +956,76 @@ function AlbumEditor({
   return (
     <article className={`border p-4 transition ${selected ? "border-[#c6a56d]/60 bg-[#c6a56d]/5" : "border-white/10 bg-black/15"}`}>
       <button type="button" onClick={onSelect} className="mb-4 flex w-full items-center justify-between gap-3 text-left">
-        <span className="flex min-w-0 items-center gap-3"><FolderOpen className="size-5 shrink-0 text-[#c6a56d]" /><span className="truncate text-sm font-semibold">{album.title}</span></span>
+        <span className="flex min-w-0 items-center gap-3">
+          <FolderOpen className="size-5 shrink-0 text-[#c6a56d]" />
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-semibold">{album.title}</span>
+            <span className="mt-1 block text-[10px] text-[#d5bb90]/75">
+              {album.accessMode === "public" ? "Pública" : album.accessMode === "link" ? "Privada por enlace" : "Privada con contraseña"}
+              {!album.published ? " · Desactivada" : ""}
+            </span>
+          </span>
+        </span>
         <span className="shrink-0 text-[10px] text-white/35">{count} {count === 1 ? "foto" : "fotos"}</span>
       </button>
+
       <form onSubmit={save} className="space-y-3">
         <Input name="title" defaultValue={album.title} aria-label="Nombre de la carpeta" className="h-9 border-white/15 bg-white/5" />
         <Input name="description" defaultValue={album.description} aria-label="Descripción de la carpeta" placeholder="Descripción opcional" className="h-9 border-white/15 bg-white/5" />
-        {message ? <p className="text-[11px] leading-4 text-[#d5bb90]">{message}</p> : null}
+        <div className="space-y-1.5">
+          <Label htmlFor={`access-${album.id}`} className="text-[11px] text-white/65">Acceso a esta carpeta</Label>
+          <NativeSelect id={`access-${album.id}`} value={mode} onChange={(event) => setMode(event.target.value as AlbumAccessMode)}
+            disabled={saving} className="h-10 border-white/15 bg-[#191919]">
+            <NativeSelectOption value="public">Pública · visible en inicio</NativeSelectOption>
+            <NativeSelectOption value="link">Privada · enlace secreto</NativeSelectOption>
+            <NativeSelectOption value="password">Privada · contraseña</NativeSelectOption>
+          </NativeSelect>
+        </div>
+        {mode === "password" ? (
+          <div className="space-y-1.5">
+            <Label htmlFor={`password-${album.id}`} className="text-[11px] text-white/65">
+              {album.accessMode === "password" ? "Cambiar contraseña (opcional)" : "Crear contraseña (obligatoria)"}
+            </Label>
+            <Input id={`password-${album.id}`} type="password" value={password}
+              onChange={(event) => setPassword(event.target.value)} minLength={8} maxLength={128}
+              required={album.accessMode !== "password"} autoComplete="new-password"
+              placeholder="Mínimo 8 caracteres" className="h-9 border-white/15 bg-white/5" />
+          </div>
+        ) : null}
+        {album.accessMode !== "public" && album.sharePath ? (
+          <div className="space-y-2 border border-[#c6a56d]/20 bg-[#c6a56d]/[0.04] p-3">
+            <p className="flex items-center gap-2 text-[11px] font-semibold text-[#d5bb90]">
+              <Link2 className="size-3.5" /> Enlace privado para compartir
+            </p>
+            <p className="break-all text-[10px] leading-5 text-white/50">{album.sharePath}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" variant="outline" disabled={saving} onClick={copyLink}>
+                <Copy className="size-3.5" /> Copiar enlace
+              </Button>
+              {album.accessMode === "link" ? (
+                <AlertDialog>
+                  <AlertDialogTrigger asChild><Button type="button" size="sm" variant="outline" disabled={saving}>Renovar enlace</Button></AlertDialogTrigger>
+                  <AlertDialogContent className="border-white/10 bg-[#111] text-white">
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>¿Generar otro enlace secreto?</AlertDialogTitle>
+                      <AlertDialogDescription>El enlace anterior dejará de funcionar y tendrás que compartir el nuevo con tus invitados.</AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                      <AlertDialogAction onClick={rotateLink}>Renovar enlace</AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+        {message ? <p className="break-all text-[11px] leading-5 text-[#d5bb90]">{message}</p> : null}
         <div className="flex flex-wrap gap-2 border-t border-white/10 pt-3">
-          <Button type="submit" size="icon-sm" disabled={saving} aria-label="Guardar carpeta" className="bg-[#c6a56d] text-black hover:bg-[#d5bb90]"><Save /></Button>
+          <Button type="submit" size="icon-sm" disabled={saving} aria-label="Guardar carpeta y acceso" className="bg-[#c6a56d] text-black hover:bg-[#d5bb90]"><Save /></Button>
           <Button type="button" size="icon-sm" variant="outline" disabled={first || saving} onClick={() => onMove(-1)} aria-label="Mover carpeta arriba"><ArrowUp /></Button>
           <Button type="button" size="icon-sm" variant="outline" disabled={last || saving} onClick={() => onMove(1)} aria-label="Mover carpeta abajo"><ArrowDown /></Button>
-          <Button type="button" size="icon-sm" variant="outline" disabled={saving} onClick={togglePublished} aria-label={album.published ? "Ocultar carpeta" : "Publicar carpeta"}>{album.published ? <EyeOff /> : <Eye />}</Button>
+          <Button type="button" size="icon-sm" variant="outline" disabled={saving} onClick={togglePublished} aria-label={album.published ? "Desactivar carpeta" : "Activar carpeta"}>{album.published ? <EyeOff /> : <Eye />}</Button>
           <AlertDialog>
             <AlertDialogTrigger asChild><Button type="button" size="icon-sm" variant="destructive" disabled={saving} aria-label="Eliminar carpeta"><Trash2 /></Button></AlertDialogTrigger>
             <AlertDialogContent className="border-white/10 bg-[#111] text-white">

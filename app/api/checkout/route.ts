@@ -6,6 +6,7 @@ import { setOrderCookie } from "@/lib/order-auth";
 import { requireRuntimeValue } from "@/lib/runtime";
 import { sha256 } from "@/lib/security";
 import { getCurrentCustomer } from "@/lib/customer-auth";
+import { canAccessAlbum, getAlbumConfigs } from "@/lib/private-albums";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_CART_ITEMS = 100;
@@ -44,6 +45,7 @@ export async function POST(request: Request) {
         id: photos.id,
         title: photos.title,
         priceCents: photos.priceCents,
+        albumId: albums.id,
       })
       .from(photos)
       .innerJoin(albums, eq(photos.albumId, albums.id))
@@ -55,6 +57,14 @@ export async function POST(request: Request) {
     });
     if (selectedPhotos.length !== photoIds.length) {
       return Response.json({ error: "Una de las fotos ya no está disponible. Quitala del carrito e intentá nuevamente." }, { status: 404 });
+    }
+
+    const accessConfigs = await getAlbumConfigs(selectedPhotos.map((photo) => photo.albumId));
+    for (const photo of selectedPhotos) {
+      const config = accessConfigs.get(photo.albumId) ?? null;
+      if (!(await canAccessAlbum(photo.albumId, config))) {
+        return Response.json({ error: "Para comprar estas fotos, primero ingresá a la carpeta privada." }, { status: 403 });
+      }
     }
 
     const amountCents = selectedPhotos.reduce((total, photo) => total + photo.priceCents, 0);
